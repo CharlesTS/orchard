@@ -2,12 +2,16 @@
 from io import BytesIO
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 from types import SimpleNamespace
 
 import pytest
 
+# Match the bridge suite's collection order. urllib3 probes SO_RCVBUF on
+# import. Requests made by each test stay blocked by pytest-socket.
+import adapters  # noqa: F401
 import bridge
 import stages
 
@@ -50,4 +54,5 @@ def test_error_has_timings_without_secrets():
 def test_cold_workers_do_not_load_unrelated_stack(tmp_path, module, excluded):
     code = f"import sys, {module}; assert '{excluded}' not in sys.modules"
     subprocess.run([sys.executable, "-B", "-c", code], timeout=45, check=True,
+                   cwd=Path(__file__).resolve().parents[1],
                    env=dict(os.environ, LOCALAPPDATA=str(tmp_path)))
