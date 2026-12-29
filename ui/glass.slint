@@ -1,0 +1,94 @@
+import { Theme } from "theme.slint";
+import { Clickable, Label } from "views.slint";
+
+export component Glass inherits Rectangle {
+    border-radius: Theme.panel; border-width: 1px; border-color: Theme.shine;
+    background: Theme.sheet;
+    drop-shadow-color: #244e4111; drop-shadow-blur: 18px; drop-shadow-offset-y: 5px;
+}
+
+export component ActionButton inherits Clickable {
+    in property <string> label;
+    in property <bool> strong;
+    in property <bool> danger;
+    in property <bool> bare;
+    in property <image> icon;
+    in property <bool> icon-only;
+    accessible-label: label;
+    height: 36px; min-width: root.icon-only ? 36px : txt.preferred-width + 32px;
+    border-radius: 18px;
+    background: !self.enabled ? Theme.divider : strong ? (self.hovered ? Theme.fill-hover : Theme.fill) :
+                self.hovered ? Theme.hover : bare ? transparent : Theme.card;
+    border-width: 1px; border-color: bare || strong ? transparent : Theme.rim;
+    if icon-only : Image { width: 18px; height: 18px; source: root.icon; colorize: root.enabled ? Theme.deep : Theme.muted; }
+    txt := Label {
+        text: root.icon-only ? "" : root.label;
+        horizontal-alignment: center; font-weight: 600; font-size: 13px;
+        color: !root.enabled ? Theme.muted : root.strong ? #fff : root.danger ? Theme.danger : Theme.deep;
+    }
+}
+
+// Native Slint TextInput handles selection, IME, keyboard and password masking.
+export component Field inherits Rectangle {
+    in-out property <string> value;
+    in property <string> hint;
+    in property <bool> search;
+    in property <bool> secret;
+    in property <bool> large;
+    in property <bool> enabled: true;
+    callback edited();
+    callback accepted();
+    forward-focus: input;
+    height: large ? 48px : 39px;
+    border-radius: Theme.field;
+    border-width: input.has-focus ? 1.5px : 1px;
+    border-color: input.has-focus ? Theme.brand : Theme.rim;
+    background: input.has-focus ? Theme.surface : Theme.input;
+    private property <length> inset: search ? 38px : 13px;
+    if root.search : Image { source: @image-url("search.svg"); width: 18px; height: 18px; x: 12px; colorize: Theme.muted; }
+    Label {
+        x: root.inset; width: parent.width - root.inset - 13px; visible: root.value == "";
+        color: Theme.muted; text: root.hint; font-size: root.large ? 17px : 13px;
+    }
+    input := TextInput {
+        x: root.inset; width: parent.width - root.inset - 13px;
+        height: parent.height; enabled: root.enabled; single-line: true;
+        input-type: root.secret ? InputType.password : InputType.text;
+        text <=> root.value; color: Theme.ink; selection-background-color: Theme.fill; selection-foreground-color: #fff;
+        font-size: root.large ? 17px : 14px;
+        font-weight: root.large ? 600 : 400;
+        vertical-alignment: center;
+        accessible-label: root.hint;
+        edited => { root.edited(); }
+        accepted => { root.accepted(); }
+    }
+}
+
+export component Segment inherits Rectangle {
+    in property <string> left;
+    in property <string> right;
+    in property <bool> second;
+    in property <bool> reduce-motion;
+    callback select(bool);
+    height: 36px; border-radius: 13px; background: Theme.divider;
+    Rectangle {
+        x: 3px + (root.second ? self.width : 0px); y: 3px;
+        width: (root.width - 6px) / 2; height: root.height - 6px;
+        background: Theme.surface; border-radius: 10px;
+        animate x { duration: root.reduce-motion ? 0ms : 190ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.045); }
+    }
+    HorizontalLayout {
+        padding: 3px;
+        for name[i] in [root.left,root.right] : Clickable {
+            horizontal-stretch: 1; border-radius: 10px;
+            background: self.hovered ? Theme.wash : transparent;
+            accessible-label: name;
+            activated => {root.select(i == 1);}
+            Label {
+                horizontal-alignment: center; text: name;
+                font-size: 13px; font-weight: root.second == (i == 1) ? 600 : 400;
+                color: root.second == (i == 1) ? Theme.deep : Theme.muted;
+            }
+        }
+    }
+}

@@ -1,0 +1,178 @@
+import { ComboBox, TextEdit, ListView, CheckBox } from "std-widgets.slint";
+import { RepeatPicker } from "repeat.slint";
+import { Draft } from "models.slint";
+import { Theme } from "theme.slint";
+import { Row, Clickable, Label, Hint } from "views.slint";
+import { Field, ActionButton, Glass } from "glass.slint";
+
+export component UrgentActions inherits HorizontalLayout {
+    in property <int> status;
+    callback action(string);
+    height: 34px; spacing: 4px;
+    Label { horizontal-stretch: 1; font-size: 13px;
+        text: root.status == 2 ? "紧急 · 待核实" : root.status == 1 ? "紧急 · 已开启" : "紧急 · 已关闭";
+        color: root.status == 1 ? Theme.danger : Theme.muted; }
+    if root.status != 1 : ActionButton { label: "开启紧急"; activated => { root.action("urgent_on"); } }
+    if root.status != 0 : ActionButton { label: "关闭紧急"; activated => { root.action("urgent_off"); } }
+}
+
+component Caption inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> text;
+    width: 82px; spacing: 8px;
+    Rectangle { width: 20px; Image { width: 19px; height: 19px; source: root.icon; colorize: Theme.deep; } }
+    Label { text: root.text; }
+}
+
+export component TaskList inherits VerticalLayout {
+    in property <bool> enabled;
+    in property <[Row]> rows;
+    in property <int> active;
+    in property <bool> switching;
+    in-out property <bool> hide-done;
+    in-out property <int> tab;
+    callback change();
+    callback toggle(int);
+    callback open(int);
+    spacing: 6px;
+    HorizontalLayout {
+        height: 40px; spacing: 6px;
+        for name[i] in ["全部","今天","计划内","已完成"] : Clickable {
+            enabled: root.enabled; width: i < 2 ? 60px : 72px;
+            accessible-label: "筛选" + name;
+            activated => { root.tab = i; root.change(); }
+            background: self.hovered ? Theme.mint : transparent; border-radius: 8px;
+            Label { text: name; color: root.tab == i ? Theme.brand : Theme.ink;
+                font-weight: root.tab == i ? 600 : 400; horizontal-alignment: center; }
+            if root.tab == i : Rectangle { height: 3px; border-radius: 2px; background: Theme.brand; y: parent.height - self.height; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.tab == 0 : CheckBox { text: "隐藏已完成"; checked <=> root.hide-done; enabled: root.enabled; toggled => { root.change(); } }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+    if root.rows.length == 0 : Hint { vertical-stretch: 1; text: "没有符合条件的提醒事项"; horizontal-alignment: center; }
+    if root.rows.length > 0 : ListView {
+        for row in root.rows : Rectangle {
+            height: (row.group-count > 0 ? 44px : 0px) + 47px;
+            VerticalLayout {
+                if row.group-count > 0 : HorizontalLayout {
+                    height: 44px; padding-left: 10px; spacing: 9px;
+                    Label { text: row.section; font-size: 16px; font-weight: 600; color: row.section == "逾期" ? Theme.danger : Theme.deep; }
+                    Rectangle { width: 30px; Rectangle { height: 21px; border-radius: 11px; background: Theme.mint;
+                        Hint { text: row.group-count; horizontal-alignment: center; color: Theme.deep; } } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Rectangle {
+                    height: 46px; border-radius: 10px;
+                    background: row.index == root.active ? Theme.mint : open-row.hovered ? Theme.hover : transparent;
+                    HorizontalLayout {
+                        padding-left: 4px; padding-right: 12px;
+                        Clickable {
+                            width: 42px; enabled: root.enabled; accessible-label: (row.done ? "恢复 " : "完成 ") + row.title;
+                            activated => {root.toggle(row.index);}
+                            Rectangle { width: 17px; height: 17px; border-radius: 9px; border-width: 1.4px;
+                                border-color: row.done || parent.hovered ? Theme.brand : #81918b; background: row.done ? Theme.fill : Theme.surface;
+                                if row.done : Image { source: @image-url("check.svg"); width: 14px; height: 14px; }
+                            }
+                        }
+                        open-row := Clickable {
+                            horizontal-stretch: 1; enabled: root.enabled || root.switching; accessible-label: row.title;
+                            activated => { root.open(row.index); }
+                            HorizontalLayout {
+                                x: 0; width: parent.width; height: parent.height; spacing: 8px;
+                                if row.priority > 0 : Label { text: row.priority <= 4 ? "!!!" : row.priority == 5 ? "!!" : "!"; color: Theme.amber; }
+                                Label { horizontal-stretch: 1; text: row.title; font-size: 15px;
+                                    color: row.done ? Theme.muted : Theme.ink; font-weight: row.index == root.active ? 600 : 400; }
+                                Rectangle { width: 9px; Rectangle { height: 9px; border-radius: 5px; background: row.tint; } }
+                                Hint { width: min(160px, open-row.width * 0.28); text: (row.cloud ? "iCloud · " : "") + row.source; }
+                                Hint { width: min(130px,open-row.width * 0.28); horizontal-alignment: right; text: row.due;
+                                    color: row.section == "逾期" ? Theme.danger : Theme.muted; }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+            }
+        }
+    }
+    ActionButton { bare: true; label: "＋  添加提醒事项"; enabled: root.enabled; activated => {root.open(-1);} }
+}
+
+export component TaskDetail inherits Glass {
+    in-out property <Draft> draft;
+    in property <bool> cloud;
+    in property <bool> writable;
+    in property <bool> existing-only;
+    in property <int> urgent-state;
+    in property <string> entry-note;
+    in property <bool> repeating;
+    in property <bool> reduce-motion;
+    private property <bool> ready;
+    init => { root.ready = true; }
+    opacity: root.ready ? 1 : 0.35;
+    animate opacity { duration: root.reduce-motion ? 0ms : Theme.motion; easing: cubic-bezier(0.2, 0.87, 0.32, 1); }
+    in property <string> error;
+    callback close();
+    callback action(string);
+    background: Theme.detail;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: 16px; spacing: 8px;
+        HorizontalLayout {
+            height: 36px;
+            Label { text: "详细信息"; color: Theme.deep; font-size: 20px; font-weight: 600; horizontal-stretch: 1; }
+            ActionButton { bare: true; icon-only: true; icon: @image-url("close.svg"); label: "关闭"; activated => {root.close();} }
+        }
+        Field { value <=> root.draft.title; hint: "提醒标题"; large: true; enabled: root.writable; }
+        HorizontalLayout {
+            height: 36px;
+            Caption { text: "清单"; icon: @image-url("layers.svg"); }
+            if root.cloud : Label { text: "iCloud · " + root.draft.source; horizontal-stretch: 1; }
+            if !root.cloud : ComboBox { model: ["个人","工作","生活"]; current-index <=> root.draft.list; }
+        }
+        HorizontalLayout {
+            height: 39px;
+            Caption { text: "日期"; icon: @image-url("calendar.svg"); }
+            Field { value <=> root.draft.date; hint: "YYYY-MM-DD"; horizontal-stretch: 1; enabled: root.writable; }
+        }
+        HorizontalLayout {
+            height: 39px;
+            Caption { text: "时间"; icon: @image-url("clock.svg"); }
+            Field { value <=> root.draft.start; hint: "到期  HH:MM"; horizontal-stretch: 1; enabled: root.writable; }
+        }
+        HorizontalLayout {
+            height: 36px; spacing: 2px;
+            Caption { text: "优先级"; icon: @image-url("flag.svg"); }
+            for value[i] in [0,1,5,9] : Clickable {
+                enabled: root.writable; accessible-label: ["无","高","中","低"][i];
+                background: root.draft.priority == value ? Theme.fill : self.hovered ? Theme.mint : Theme.surface;
+                border-radius: 10px; horizontal-stretch: 1; activated => {root.draft.priority = value;}
+                Label { text: ["无","高","中","低"][i]; horizontal-alignment: center; color: root.draft.priority == value ? white : Theme.deep; }
+            }
+        }
+        if root.cloud : HorizontalLayout {
+            height: 39px;
+            Caption { text: "重复"; icon: @image-url("refresh.svg"); }
+            RepeatPicker { draft <=> root.draft; writable: root.writable; }
+        }
+        if root.cloud && root.writable && !root.repeating : UrgentActions {
+            status: root.urgent-state;
+            action(op) => { root.action(op); }
+        }
+        Caption { height: 24px; text: "备注"; icon: @image-url("note.svg"); }
+        TextEdit { accessible-label: "提醒备注"; placeholder-text: "添加备注"; read-only: !root.writable;
+            text <=> root.draft.notes; wrap: word-wrap; vertical-stretch: 1; min-height: 48px; }
+        if root.cloud && root.entry-note != "" : Text { font-size: 13px; wrap: word-wrap; color: Theme.muted;
+            text: root.entry-note; }
+        if root.error != "" : Text { wrap: word-wrap; text: root.error; color: Theme.danger; font-size: 13px; }
+        if root.writable : HorizontalLayout {
+            spacing: 5px; height: 36px;
+            if !root.repeating && !root.existing-only : ActionButton { min-width: 57px; danger: true; bare: true; label: "删除…"; activated => {root.action("delete");} }
+            if root.repeating : Hint { text: "完成或删除请用 iPhone"; font-size: 12px; }
+            Rectangle { horizontal-stretch: 1; }
+            if root.cloud && !root.repeating : ActionButton { min-width: 85px; label: root.draft.done ? "恢复未完成" : "标为完成"; activated => {root.action(root.draft.done ? "reopen" : "complete");} }
+            if !root.cloud : CheckBox { text: "已完成"; checked <=> root.draft.done; }
+            ActionButton { min-width: 82px; strong: true; label: root.cloud ? "预览写入" : "保存"; activated => {root.action("edit");} }
+        }
+    }
+}

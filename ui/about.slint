@@ -1,0 +1,72 @@
+import { ComboBox, Switch, AboutSlint } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Hint } from "views.slint";
+import { ActionButton } from "glass.slint";
+
+component Setting inherits HorizontalLayout {
+    in property <string> name;
+    in property <image> icon;
+    height: 45px; spacing: 14px;
+    Rectangle { width: 23px; Image { source: root.icon; width: 22px; height: 22px; colorize: Theme.brand; } }
+    Label { text: root.name; font-size: 15px; horizontal-stretch: 1; }
+    @children
+}
+
+export component AboutBody inherits VerticalLayout {
+    in property <string> version;
+    in-out property <int> theme-mode;
+    in-out property <int> interval;
+    in-out property <bool> reduced;
+    callback folder();
+    callback api();
+    callback close();
+    spacing: 11px;
+    Rectangle {
+        height: 95px;
+        Image { source: @image-url("leaves.svg"); x: parent.width - 155px; width: 174px; height: 136px; opacity: Theme.dark ? 0.24 : 0.63; }
+        Image { source: @image-url("orchard-window.png"); width: 91px; height: 91px; x: 5px; }
+        VerticalLayout {
+            padding-left: 116px; alignment: center; spacing: 7px;
+            Label { text: "关于 Orchard"; color: Theme.deep; font-weight: 700; font-size: 29px; }
+            Hint { text: root.version + "    ·    Windows x64"; font-size: 14px; }
+        }
+    }
+    Label { text: "在 Windows 上同步 iCloud 日历与提醒事项。"; font-size: 16px; }
+    Rectangle {
+        border-width: 1px; border-color: Theme.rim; border-radius: 17px; background: Theme.card;
+        VerticalLayout {
+            padding-left: 17px; padding-right: 17px; padding-top: 3px; padding-bottom: 3px;
+            Setting { name: "本地数据"; icon: @image-url("folder.svg");
+                Rectangle { width: 138px; ActionButton { bare: true; label: "打开文件夹 ↗"; activated => {root.folder();} } }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            Setting { name: "外观"; icon: @image-url("layers.svg");
+                ComboBox { accessible-label: "外观模式"; width: 148px; current-index <=> root.theme-mode;
+                    model: ["跟随系统", "浅色", "深色"]; }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            Setting { name: "同步频率"; icon: @image-url("refresh.svg");
+                ComboBox { accessible-label: "同步频率"; width: 148px; current-index <=> root.interval;
+                    model: ["每 5 分钟","每 10 分钟","每 15 分钟","每 30 分钟"]; }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            Setting { name: "AI 日程规划"; icon: @image-url("clock.svg");
+                Rectangle { width: 138px; ActionButton { bare: true; label: "AI API 设置"; activated => {root.api();} } }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            Setting { name: "减少动态效果"; icon: @image-url("motion.svg");
+                Switch { accessible-label: "减少动态效果"; checked <=> root.reduced; }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        height: 88px;
+        AboutSlint { width: 128px; }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            ActionButton { width: 110px; label: "关闭"; strong: true; activated => {root.close();} }
+        }
+    }
+}

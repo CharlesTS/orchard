@@ -1,0 +1,18 @@
+[project]
+name = "orchard-icloud"
+version = "0.1.0"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "caldav==3.7.0",
+    "icalendar==7.3.3",
+    "pyicloud==2026.12.4",
+    "tzlocal==5.4.5",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.1,<10", "pytest-socket>=0.7,<1"]
+
+[tool.pytest.ini_options]
+addopts = "--disable-socket"
+pythonpath = ["."]

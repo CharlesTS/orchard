@@ -1,0 +1,22 @@
+Orchard Calendar / Orchard 果园日历
+Copyright (c) 2026 CharlesTS
+
+The MIT license in LICENSE covers Orchard's own source code and accompanying
+documentation. Third-party components retain their respective licenses.
+See THIRD-PARTY.md and the notices distributed with the application.
+
+Brand assets
+The Orchard app icon (ui/orchard.png), its generated sizes and formats,
+and representations of the icon in the documentation may be included when
+building and distributing Orchard, including its source, application and
+installer. The MIT license does not grant independent reuse of the icon
+or any trademark rights. This permission does not imply endorsement.
+
+项目自有源码和随附文档采用 LICENSE 中的 MIT 许可证。
+第三方组件分别适用其原有许可，详见 THIRD-PARTY.md 和随包声明。
+
+品牌素材
+允许在构建和分发 Orchard 时随附应用图标（ui/orchard.png）、
+由其生成的各尺寸及格式，以及文档中的图标展示。此范围包括
+Orchard 的源码、应用程序和安装器。MIT 许可不包含图标的独立
+再利用或任何商标权利。上述许可不代表项目为其他产品背书。

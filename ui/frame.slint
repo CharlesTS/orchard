@@ -1,0 +1,58 @@
+import { Theme } from "theme.slint";
+import { Clickable } from "views.slint";
+
+// WindowMoveArea delegates the actual move to the Windows window manager.
+// The containing Window uses resize-border-width for edges and corners.
+export component DragRegion inherits WindowMoveArea {
+    callback toggle-max();
+    TouchArea {
+        double-clicked => { root.toggle-max(); }
+    }
+}
+
+component CaptionButton inherits Clickable {
+    in property <bool> destructive;
+    in property <string> glyph;
+    width: 40px;
+    height: 40px;
+    Rectangle {
+        x: 2px; y: 4px; width: 36px; height: 32px;
+        border-radius: 6px;
+        background: !root.hovered ? transparent : root.destructive ? #c42b1c : Theme.divider;
+    }
+    Text {
+        text: root.glyph;
+        width: parent.width; height: parent.height;
+        font-family: "Segoe MDL2 Assets";
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.destructive && root.hovered ? #ffffff : Theme.ink;
+        accessible-role: none;
+    }
+}
+
+export component WindowControls inherits HorizontalLayout {
+    in property <bool> maximized;
+    callback minimize();
+    callback toggle-max();
+    callback request-close();
+    width: 120px; height: 40px; spacing: 0px;
+
+    CaptionButton {
+        accessible-label: "最小化";
+        glyph: "\u{e921}";
+        activated => { root.minimize(); }
+    }
+    CaptionButton {
+        accessible-label: root.maximized ? "还原" : "最大化";
+        glyph: root.maximized ? "\u{e923}" : "\u{e922}";
+        activated => { root.toggle-max(); }
+    }
+    CaptionButton {
+        accessible-label: "关闭窗口";
+        glyph: "\u{e8bb}";
+        destructive: true;
+        activated => { root.request-close(); }
+    }
+}

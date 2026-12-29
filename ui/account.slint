@@ -1,0 +1,176 @@
+import { CheckBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Hint, Clickable } from "views.slint";
+import { Field } from "glass.slint";
+
+export struct ServiceState {
+    auth: bool, ok: bool, failed: bool, label: string, stamp: string, detail: string,
+}
+
+component ServiceRow inherits VerticalLayout {
+    in property <ServiceState> service;
+    in property <bool> reminder;
+    in property <bool> expanded;
+    padding-top: 10px; padding-bottom: 10px; spacing: 4px;
+    HorizontalLayout {
+        height: 44px; spacing: 11px;
+        Rectangle {
+            width: 44px; border-radius: 13px;
+            background: Theme.card;
+            border-width: 1px; border-color: Theme.rim;
+            drop-shadow-blur: 5px; drop-shadow-offset-y: 2px; drop-shadow-color: #03584714;
+            Image {
+                width: 25px; height: 25px;
+                source: root.reminder ? @image-url("tasks.svg") : @image-url("calendar.svg");
+                colorize: root.reminder ? Theme.reminder : Theme.calendar;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; spacing: 2px;
+            Label { text: root.reminder ? "提醒事项" : "日历"; font-size: 16px; font-weight: 600; }
+            Hint { text: root.service.stamp; }
+        }
+        Label {
+            text: root.service.label; font-weight: 600;
+            color: root.service.failed ? Theme.danger : root.service.ok ? Theme.brand : Theme.muted;
+        }
+    }
+    if root.service.failed || (root.expanded && root.service.detail != "") : Text {
+        text: root.service.detail; color: root.service.failed ? Theme.danger : Theme.muted;
+        font-size: 13px; wrap: word-wrap;
+    }
+}
+
+component AccountLink inherits Clickable {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> expanded;
+    accessible-label: label;
+    height: 43px; border-radius: 12px;
+    background: self.hovered ? Theme.mint : transparent;
+    HorizontalLayout {
+        padding-left: 13px; padding-right: 12px; spacing: 12px;
+        Rectangle { width: 19px; Image { source: root.icon; colorize: Theme.deep; width: 19px; height: 19px; } }
+        Label { text: root.label; font-size: 15px; horizontal-stretch: 1; }
+        Rectangle { width: 16px;
+            Image {
+                width: 16px; height: 16px; source: root.expanded ? @image-url("down.svg") : @image-url("right.svg"); colorize: Theme.deep;
+            }
+        }
+    }
+}
+
+export component AccountBody inherits VerticalLayout {
+    in property <bool> bound;
+    in property <string> identity;
+    in property <bool> region;
+    in property <bool> syncing;
+    in property <ServiceState> calendar;
+    in property <ServiceState> reminder;
+    in-out property <bool> credentials;
+    in-out property <string> account;
+    in-out property <bool> china;
+    in-out property <string> app-password;
+    in-out property <string> password;
+    callback sync-now();
+    private property <bool> expanded;
+    private property <bool> connected: root.calendar.ok || root.reminder.ok;
+    private property <bool> failed: root.calendar.failed || root.reminder.failed;
+    spacing: 11px;
+
+    if root.bound : HorizontalLayout {
+        height: 46px; spacing: 9px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Label { text: root.identity; font-size: 17px; font-weight: 600; color: Theme.deep; }
+            Hint { text: root.region ? "中国大陆" : "其他地区"; }
+        }
+        Rectangle { width: 9px;
+            Rectangle {
+                width: 9px; height: 9px; border-radius: 5px;
+                background: root.syncing ? #418dc0 : root.failed ? #d57333 : root.connected ? #2ab966 : Theme.muted;
+            }
+        }
+        Label {
+            text: root.syncing ? "同步中" : root.failed ? "需处理" : root.connected ? "已连接" : "待刷新";
+            color: root.failed && !root.syncing ? Theme.danger : Theme.deep;
+            font-weight: 600;
+        }
+    }
+    if root.bound : Rectangle { height: 1px; background: Theme.line; }
+    if root.bound && !root.credentials : VerticalLayout {
+        spacing: 12px;
+        HorizontalLayout {
+            height: 32px;
+            Label { text: "同步状态"; font-size: 17px; font-weight: 600; horizontal-stretch: 1; }
+            Clickable {
+                width: 102px; accessible-label: "立即同步"; enabled: !root.syncing;
+                background: self.hovered ? Theme.mint : transparent; border-radius: 14px;
+                activated => { root.sync-now(); }
+                HorizontalLayout {
+                    alignment: center; spacing: 6px;
+                    Rectangle { width: 18px; Image { source: @image-url("refresh.svg"); width: 18px; height: 18px; colorize: Theme.brand; } }
+                    Label { text: root.syncing ? "同步中…" : "立即同步"; font-weight: 600; color: Theme.brand; }
+                }
+            }
+        }
+        Rectangle {
+            border-radius: 17px; border-width: 1px; border-color: Theme.line;
+            background: Theme.card;
+            VerticalLayout {
+                padding-left: 14px; padding-right: 14px; padding-top: 3px; padding-bottom: 3px;
+                ServiceRow { service: root.calendar; expanded: root.expanded; }
+                Rectangle { height: 1px; background: Theme.line; }
+                ServiceRow { service: root.reminder; expanded: root.expanded; reminder: true; }
+            }
+        }
+        Rectangle {
+            border-radius: 17px; border-width: 1px; border-color: Theme.line;
+            background: Theme.card;
+            VerticalLayout {
+                padding: 3px;
+                AccountLink {
+                    icon: @image-url("info.svg"); label: "同步详情"; expanded: root.expanded;
+                    activated => { root.expanded = !root.expanded; }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                AccountLink {
+                    icon: @image-url("cloud.svg"); label: "更新登录凭据";
+                    activated => { root.credentials = true; }
+                }
+            }
+        }
+    }
+
+    if !root.bound || root.credentials : VerticalLayout {
+        spacing: 10px;
+        if !root.bound : Hint { text: "一个账户连接日历和提醒事项。只配置一项时，另一项可留空。"; }
+        if !root.bound : Field { init => { self.focus(); } value <=> root.account; hint: "Apple 账户邮箱"; }
+        if !root.bound : CheckBox { text: "中国大陆账户"; checked <=> root.china; }
+        if root.bound : HorizontalLayout {
+            height: 32px;
+            Label { text: "更新登录凭据"; font-size: 17px; font-weight: 600; horizontal-stretch: 1; }
+            Clickable {
+                width: 108px; accessible-label: "返回同步状态"; border-radius: 12px;
+                background: self.hovered ? Theme.mint : transparent;
+                activated => { root.app-password = ""; root.password = ""; root.credentials = false; }
+                Label { text: "返回同步状态"; color: Theme.brand; horizontal-alignment: center; }
+            }
+        }
+        if root.bound : Hint { text: "只填写要更新的密码。更换账户或地区前请先退出。"; }
+        Label {
+            text: root.bound && root.calendar.auth ? "日历 · 需要重新验证" : "日历";
+            color: root.bound && root.calendar.auth ? Theme.danger : Theme.ink; font-weight: 600;
+        }
+        Field { value <=> root.app-password; secret: true; hint: "App 专用密码    xxxx-xxxx-xxxx-xxxx"; }
+        Label {
+            text: root.bound && root.reminder.auth ? "提醒事项 · 需要重新验证" : "提醒事项";
+            color: root.bound && root.reminder.auth ? Theme.danger : Theme.ink; font-weight: 600;
+        }
+        Field { value <=> root.password; secret: true; hint: "Apple 账户密码"; }
+        Text {
+            text: "提醒事项使用非官方 PyiCloud，可能需要双重认证。登录后 Windows 加密保存专用密码、会话和 14 天内的缓存。不会保存 Apple 账户密码。";
+            font-size: 12px; color: Theme.muted; wrap: word-wrap;
+        }
+    }
+}

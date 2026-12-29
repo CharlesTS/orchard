@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="310" height="272" viewBox="0 0 310 272">
+<defs>
+ <linearGradient id="leaf" x1="0" y1="1" x2="0.85" y2="0">
+  <stop stop-color="#0ba87b" stop-opacity="0"/><stop offset=".32" stop-color="#50c99b" stop-opacity=".65"/><stop offset=".62" stop-color="#7ee9b2" stop-opacity=".51"/><stop offset=".86" stop-color="#adffbf" stop-opacity=".68"/><stop offset="1" stop-color="#d8ffca"/>
+ </linearGradient>
+ <linearGradient id="under" x2="0.37" y2="1">
+  <stop stop-color="#36b988" stop-opacity=".74"/><stop offset=".45" stop-color="#069d78" stop-opacity=".4"/><stop offset="1" stop-color="#ddfff4" stop-opacity="0"/>
+ </linearGradient>
+ <linearGradient id="edge" x1="0" y1="1" x2="0.9" y2="0">
+  <stop stop-color="white" stop-opacity="0"/><stop offset=".41" stop-color="#e8fff5" stop-opacity=".75"/><stop offset="1" stop-color="white"/>
+ </linearGradient>
+ <radialGradient id="dew" cx=".63" cy=".82" r=".84">
+  <stop stop-color="white"/><stop offset=".45" stop-color="#aeffdf"/><stop offset=".82" stop-color="#1b9c71" stop-opacity=".53"/><stop offset="1" stop-color="white" stop-opacity=".71"/>
+ </radialGradient>
+ <radialGradient id="shade"><stop stop-color="#009967" stop-opacity=".34"/><stop offset="1" stop-color="#12a981" stop-opacity="0"/></radialGradient>
+ <g id="drop"><ellipse cx="-2" cy="4" rx="12" ry="10" fill="url(#shade)"/><circle r="7.5" fill="url(#dew)" stroke="#ffffff" stroke-width=".55"/><ellipse cx="-2.6" cy="-3" rx="2.2" ry="1.4" fill="white" transform="rotate(-35)"/></g>
+ <g id="blade">
+  <ellipse cx="122" cy="100" rx="136" ry="63" transform="rotate(-32 122 100)" fill="url(#shade)"/>
+  <path d="M0 194C65 142 7 13 157 17Q204 20 243 2C206 37 213 110 135 131C70 147 35 147 0 194Z" fill="url(#leaf)" stroke="url(#edge)" stroke-width="2"/>
+  <path d="M0 194Q58 121 129 81Q206 39 243 2C206 37 213 110 135 131C70 147 35 147 0 194Z" fill="url(#under)"/>
+  <path d="M0 194C85 79 152 86 243 2" stroke="url(#edge)" fill="none" stroke-width="2.5"/>
+  <path d="M52 139Q66 63 128 35M97 105Q114 61 159 43M79 119Q130 124 162 102M140 76Q184 71 204 51M34 138Q55 20 152 20" opacity=".46" stroke="white" fill="none"/>
+  <use xlink:href="#drop" x="137" y="60"/><use xlink:href="#drop" transform="translate(116 75) scale(.42)"/><use xlink:href="#drop" transform="translate(158 88) scale(.78)"/>
+ </g>
+</defs>
+<use xlink:href="#blade" transform="translate(-46 60) rotate(-10) scale(.76)" opacity=".52"/>
+<use xlink:href="#blade" transform="translate(6 16) scale(1.05)"/>
+<use xlink:href="#blade" transform="translate(83 53) rotate(22) scale(.93)" opacity=".88"/>
+</svg>

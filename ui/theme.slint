@@ -1,0 +1,40 @@
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // Fluent also resolves "unknown" from the live system scheme when an
+    // explicit override is removed. Use its resolved surface for custom views.
+    private property <color> system-surface: Palette.background;
+    out property <bool> dark: system-surface.red < 128;
+    out property <color> brand: dark ? #79e2bf : #08795d;
+    out property <color> deep: dark ? #bcf5df : #075943;
+    out property <color> fill: dark ? #126b55 : #08795d;
+    out property <color> fill-hover: dark ? #13765b : #075943;
+    out property <color> mint: dark ? #204d42 : #ddf5ec;
+    out property <color> page: dark ? #14211f : #f8fbfa;
+    out property <color> surface: dark ? #182724 : #ffffff;
+    out property <color> weekend: dark ? #192b27 : #fbfefd;
+    out property <color> hover: dark ? #253e36 : #f1faf7;
+    out property <color> input: dark ? #10221fe8 : #ffffffbc;
+    out property <color> card: dark ? #293f39de : #ffffffbc;
+    out property <color> rim: dark ? #436058 : #cddfd9;
+    out property <color> shine: dark ? #68877c73 : #ffffffd9;
+    out property <color> wash: dark ? #c2ffee16 : #ffffff82;
+    out property <color> ink: dark ? #e5f4ee : #192f29;
+    out property <color> muted: dark ? #acc3ba : #566e65;
+    out property <color> line: dark ? #324941 : #dfe9e5;
+    out property <color> divider: dark ? #b8fbe02c : #135b4620;
+    out property <color> danger: dark ? #ff9c9b : #b72d37;
+    out property <color> amber: dark ? #ffbf7c : #975011;
+    out property <color> calendar: dark ? #83c8ff : #157bcc;
+    out property <color> reminder: dark ? #ffa7cd : #ae497b;
+    out property <brush> canvas: dark ? @linear-gradient(151deg, #10201e, #101b19 44%, #12221f) : @linear-gradient(151deg, #f0faf6, #ffffff 44%, #f6fbf9);
+    out property <brush> sidebar: dark ? @linear-gradient(155deg, #193b34, #182e29 48%, #153b31) : @linear-gradient(155deg, #daf6ee, #edf9f5 48%, #c8f0e4);
+    out property <brush> detail: dark ? @linear-gradient(146deg, #1b352e, #182c27 65%, #18332d) : @linear-gradient(146deg, #e4f7f1, #f3fcf8 65%, #e1f5ee);
+    out property <brush> sheet: dark ? @linear-gradient(145deg, #233b35fc, #1a302afa 65%, #192d29fc) : @linear-gradient(145deg, #fdfffffc, #edf9f6fa 65%, #f5fbf9fc);
+    out property <color> shadow: dark ? #00000080 : #0a372f44;
+    out property <color> scrim: dark ? #030f11 : #1a5961;
+    out property <length> panel: 20px;
+    out property <length> popup: 26px;
+    out property <length> field: 11px;
+    out property <duration> motion: 210ms;
+}

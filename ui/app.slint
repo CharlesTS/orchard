@@ -1,0 +1,537 @@
+import { TextEdit, Palette } from "std-widgets.slint";
+import { Clickable, Label, Hint, LinkRow, MonthView, Agenda, Cell, Row, SourceRow, SourceGroup } from "views.slint";
+import { Glass, ActionButton, Field } from "glass.slint";
+import { WindowControls, DragRegion } from "frame.slint";
+
+import { Draft } from "models.slint";
+import { Theme } from "theme.slint";
+import { EditorBody } from "editor.slint";
+import { AccountBody, ServiceState } from "account.slint";
+import { TaskDetail, TaskList, UrgentActions } from "tasks.slint";
+import { Planner, ApiSettings, Suggestion } from "planner.slint";
+import { AboutBody } from "about.slint";
+
+export component Orchard inherits Window {
+    title: "Orchard"; icon: @image-url("orchard-window.png");
+    no-frame: true;
+    resize-border-width: root.maximized ? 0px : 5px;
+    min-width: 1010px; min-height: 656px;
+    preferred-width: 1256px; preferred-height: 780px;
+    default-font-family: "Microsoft YaHei UI"; default-font-size: 14px;
+    background: Theme.page;
+    in-out property <int> theme-mode;
+    out property <bool> dark: Theme.dark;
+    changed theme-mode => {
+        Palette.color-scheme = root.theme-mode == 1 ? ColorScheme.light :
+                               root.theme-mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    changed dark => { root.frosted = root.clear-image; }
+    in property <string> version;
+    // Dialog 12 API settings, 13 planner, 14 local approval.
+    in-out property <string> ai-endpoint;
+    in-out property <string> ai-model;
+    in-out property <string> ai-key;
+    in-out property <string> ai-prompt;
+    in property <string> ai-service;
+    in property <string> ai-message;
+    in property <string> ai-review;
+    in property <bool> ai-configured;
+    in property <bool> ai-waiting;
+    in property <bool> ai-failed;
+    in property <bool> ai-editing;
+    in property <[Suggestion]> suggestions;
+    callback ai-action(string);
+    callback ai-pick(int);
+    callback ai-toggle(int);
+    in property <int> ai-count;
+    in-out property <int> interval;
+    in property <string> agenda-summary;
+    in property <ServiceState> calendar-state;
+    in property <ServiceState> reminder-state;
+    in property <int> active-row;
+    private property <bool> credentials;
+    in-out property <int> task-tab;
+    callback save-preferences();
+    callback open-folder();
+    pure callback duration-label(string,string) -> string;
+    pure callback save-choices([string],bool) -> [string];
+    in property <string> month;
+    in property <string> day;
+    in property <string> weekday;
+    in property <int> scroll-revision;
+    in-out property <float> week-fraction;
+    changed scroll-revision => { root.week-fraction = 0; }
+    callback scroll-weeks(int);
+    in property <[Cell]> cells;
+    in property <[Row]> rows;
+    in property <[SourceRow]> local-lists;
+    in property <bool> calendar-folded;
+    in property <bool> reminders-folded;
+    in property <bool> local-folded;
+    callback visibility(int, string, bool);
+    in property <int> filter;
+    in property <string> source-id;
+    in property <[SourceRow]> calendars;
+    in property <[SourceRow]> reminder-lists;
+    callback choose-source(bool, string);
+    in property <int> pending;
+    in property <bool> tasks;
+    in property <bool> bound;
+    in property <string> identity;
+    in property <bool> region;
+    in property <bool> storage-issue;
+    in property <string> calendar-status;
+    in property <string> sync-report;
+    in property <string> reminder-status;
+    in property <[string]> event-lists;
+    in property <[string]> task-lists;
+    in property <bool> mutable-entry;
+    in property <bool> existing-only;
+    in property <int> urgent-state;
+    in property <string> entry-note;
+    in property <bool> repeating;
+    in property <bool> writing;
+    in property <string> cloud-note;
+    in property <string> preview-text;
+    in property <bool> signing-in;
+    in property <bool> challenge-ready;
+    in property <bool> local-only;
+    in property <string> cloud-problem;
+    in-out property <string> write-notice;
+    in-out property <string> failed-preview;
+    in property <string> batch-notice;
+    in-out property <bool> close-deferred;
+    changed writing => { if !root.writing { root.close-deferred = false; } }
+    in property <int> ai-return;
+    in property <string> ai-report;
+    private property <string> account-label: root.challenge-ready ? "输入验证码" : root.bound || root.signing-in ? "iCloud 账户" : "登录 iCloud";
+    in property <bool> busy;
+    in property <bool> syncing;
+    in property <string> error;
+    in property <bool> editing;
+    in-out property <bool> hide-done;
+    in-out property <bool> cloud-form;
+    in-out property <string> query;
+    in-out property <Draft> draft;
+    // 0 workspace, 1 editor, 2 local delete, 3 account, 4 verification,
+    // 12 AI settings, 13 planner, 14 local proposal confirmation.
+    // 5 about, 6 cloud details, 7 cloud editor, 8 write confirmation, 9 logout, 10 timings, 11 inline reminder editor.
+    in-out property <int> dialog;
+    callback frost();
+    in-out property <image> frosted;
+    private property <image> clear-image;
+    changed dialog => { if root.dialog == 0 {root.frosted = root.clear-image;} }
+    in-out property <bool> reduce-motion;
+    private property <float> mode: root.tasks ? 1 : 0;
+    private property <float> transition: abs((root.tasks ? 1 : 0) - root.mode);
+    animate mode { duration: root.reduce-motion ? 0ms : 185ms; easing: cubic-bezier(0.19, 0.88, 0.29, 1); }
+    private property <float> reveal: root.dialog != 0 && root.dialog != 11 && !root.busy ? 1 : 0;
+    animate reveal { duration: root.reduce-motion ? 0ms : Theme.motion; easing: cubic-bezier(0.18, 0.86, 0.24, 1.07); }
+    function turn(step: int) {
+        if root.ready {
+            root.navigate(step);
+        }
+    }
+    private property <bool> ready: root.dialog == 0 && !root.busy;
+    private property <[string]> destinations: root.draft.reminder ? root.task-lists : root.event-lists;
+    private property <bool> china;
+    private property <string> account;
+    private property <string> password;
+    private property <string> app-password;
+    private property <string> code;
+    callback select-day(int);
+    callback navigate(int);
+    callback switch-page(bool);
+    callback choose-list(int);
+    callback close-detail();
+    callback leave-detail(bool);
+    private property <bool> sidebar-ready: root.ready || (root.dialog == 11 && !root.busy);
+    callback refresh();
+    callback search();
+    callback open-entry(int);
+    callback toggle(int);
+    callback save();
+    callback remove();
+    callback cancel();
+    callback connect(string,bool,string,string);
+    callback logout();
+    callback preview(string);
+    callback submit();
+    callback verify(string);
+    callback prompt(int, string, bool);
+    callback request-sms();
+    in property <string> delivery;
+    in property <bool> can-sms;
+    callback clear-credentials();
+    clear-credentials => { root.account = ""; root.app-password = ""; root.password = ""; root.code = ""; }
+
+    Rectangle { background: Theme.canvas; }
+    VerticalLayout {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        padding-left: 12px; padding-right: 16px; padding-bottom: 14px;
+        HorizontalLayout {
+            height: 49px; spacing: 9px; padding-left: 6px;
+            Rectangle { width: 24px; Image { source: @image-url("orchard-window.png"); width: 24px; height: 24px; } }
+            Label { text: "Orchard"; font-weight: 700; font-size: 17px; }
+            DragRegion { horizontal-stretch: 1; toggle-max => { root.maximized = !root.maximized; } }
+            Rectangle { width: 120px; }
+        }
+        HorizontalLayout {
+            spacing: 16px + root.transition * 8px;
+            Glass {
+                width: min(218px,root.width * 0.17);
+                border-color: Theme.shine; clip: true;
+                background: Theme.sidebar;
+                Image { opacity: root.bound && root.calendars.length + root.reminder-lists.length > 1 ? (Theme.dark ? 0.09 : 0.22) : Theme.dark ? 0.34 : 1; source: @image-url("leaves.svg"); width: parent.width; height: min(parent.width * 0.88, max(0px, parent.height - (root.bound ? 458px : 351px)));
+                    y: parent.height - self.height - 74px; image-fit: contain; }
+                VerticalLayout {
+                    padding: 12px; spacing: 4px;
+                    LinkRow { enabled: root.sidebar-ready; navigation: true; label: "月历"; symbol: @image-url("calendar.svg"); selected: !root.tasks; activated => { root.switch-page(false); } }
+                    LinkRow { enabled: root.sidebar-ready; navigation: true; label: "提醒事项"; accessible-label: "打开提醒事项"; symbol: @image-url("tasks.svg"); selected: root.tasks; count: root.pending > 0 ? root.pending + "" : ""; activated => { root.switch-page(true); } }
+                    Rectangle { height: 23px; Rectangle { height: 1px; background: Theme.divider; } }
+                    LinkRow { enabled: root.sidebar-ready; label: "全部来源"; symbol: @image-url("layers.svg"); selected: root.filter == 0; activated => { root.choose-list(0); } }
+                    Flickable {
+                        vertical-stretch: 1; content-width: self.width;
+                        content-height: max(self.height, categories.preferred-height);
+                        categories := VerticalLayout {
+                            width: parent.width; spacing: 2px; alignment: start;
+                            if root.bound : Hint { height: 27px; text: "   iCloud"; font-weight: 600; font-size: 12px; }
+                            if root.bound : SourceGroup {
+                                title: "日历"; symbol: @image-url("calendar.svg"); item-prefix: "日历 · ";
+                                sources: root.calendars; enabled: root.sidebar-ready; folded: root.calendar-folded;
+                                selected: root.filter == 4; selected-id: root.source-id;
+                                filter-group => {root.choose-list(4);}
+                                pick(i,id) => {root.choose-source(false,id);}
+                                visibility(id,hidden) => {root.visibility(0,id,hidden);}
+                            }
+                            if root.bound : SourceGroup {
+                                title: "提醒事项"; symbol: @image-url("tasks.svg"); item-prefix: "清单 · ";
+                                sources: root.reminder-lists; enabled: root.sidebar-ready; folded: root.reminders-folded;
+                                selected: root.filter == 5; selected-id: root.source-id;
+                                filter-group => {root.choose-list(5);}
+                                pick(i,id) => {root.choose-source(true,id);}
+                                visibility(id,hidden) => {root.visibility(1,id,hidden);}
+                            }
+                            SourceGroup {
+                                title: "本机"; sources: root.local-lists; enabled: root.sidebar-ready; local: true;
+                                local-index: root.filter - 1; folded: root.local-folded;
+                                pick(i,id) => {root.choose-list(i+1);}
+                                visibility(id,hidden) => {root.visibility(2,id,hidden);}
+                            }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.divider; }
+                    HorizontalLayout {
+                        height: 55px; spacing: 2px;
+                        Clickable {
+                            horizontal-stretch: 1;
+                            accessible-label: root.account-label;
+                            enabled: root.ready && (root.challenge-ready || (!root.signing-in && !root.writing && (root.bound || !root.syncing)));
+                            background: self.hovered ? Theme.wash : transparent; border-radius: 12px;
+                            activated => {
+                                root.frost();
+                                if root.challenge-ready {
+                                    root.dialog = 4;
+                                } else {
+                                    root.china = root.region; root.account = root.identity;
+                                    // Keep per-service diagnostics and manual restore reachable.
+                                    root.credentials = false;
+                                    root.dialog = 3;
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 6px; spacing: 7px;
+                                Rectangle { width: 23px; Image { source: @image-url("cloud.svg"); width: 22px; height: 22px; colorize: Theme.brand; } }
+                                VerticalLayout {
+                                    alignment: center; spacing: 2px;
+                                    Label { text: root.account-label; font-weight: 600; font-size: 13px; color: Theme.deep; }
+                                    if root.cloud-note != "" : Hint { text: root.cloud-note; color: root.challenge-ready ? Theme.brand : !root.syncing && (root.cloud-problem != "" || root.write-notice != "" || root.batch-notice != "") ? Theme.danger : Theme.muted; font-size: 12px; }
+                                }
+                            }
+                        }
+                        Rectangle { width: 36px;
+                            ActionButton { label: "关于 Orchard"; icon-only: true; bare: true; width: 36px; icon: @image-url("settings.svg"); enabled: root.ready;
+                                activated => {root.frost(); root.dialog = 5;} }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                spacing: 14px;
+                opacity: 1 - root.transition * 0.22;
+                HorizontalLayout {
+                    height: 42px; spacing: 10px;
+                    Label { text: root.tasks ? "提醒事项" : root.month; font-size: 26px; font-weight: 700; color: Theme.deep; }
+                    if root.tasks : Hint { text: root.pending; font-size: 19px; }
+                    if !root.tasks : Glass {
+                        height: 36px; width: 132px;
+                        HorizontalLayout {
+                            ActionButton { label: "上个月"; icon-only: true; bare: true; icon: @image-url("left.svg"); enabled: root.ready; activated => { root.turn(-1); } }
+                            ActionButton { label: "今天"; bare: true; enabled: root.ready; activated => { root.navigate(0); } }
+                            ActionButton { label: "下个月"; icon-only: true; bare: true; icon: @image-url("right.svg"); enabled: root.ready; activated => { root.turn(1); } }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Field { search: true; width: min(258px,root.width * 0.177); height: 36px; border-radius: 18px; enabled: root.ready;
+                        hint: "搜索日程与提醒"; value <=> root.query; edited => { root.search(); } }
+                    ActionButton { label: "刷新全部"; icon-only: true; width: 36px; icon: @image-url("refresh.svg"); enabled: root.ready && !root.syncing; activated => { root.refresh(); } }
+                    ActionButton { label: root.ai-return != 0 ? "规划结果" : "AI 规划"; enabled: root.ready && !root.syncing;
+                        activated => {root.frost(); root.ai-action("open");} }
+                    ActionButton { label: "＋  新建"; strong: true; enabled: root.ready; activated => { root.open-entry(-1); } }
+                }
+                if root.dialog == 0 && root.write-notice != "" : HorizontalLayout {
+                    spacing: 8px;
+                    Text { color: Theme.danger; text: root.write-notice; wrap: word-wrap; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                    if root.failed-preview != "" : ActionButton { label: "查看原内容"; bare: true; enabled: root.ready && !root.writing;
+                        activated => {root.frost(); root.dialog = 17;} }
+                    ActionButton { bare: true; label: "知道了"; activated => {root.write-notice = ""; root.failed-preview = "";} }
+                }
+                if root.dialog == 0 && root.batch-notice != "" : Text { color: Theme.danger; text: root.batch-notice; wrap: word-wrap; font-size: 13px; }
+                if root.dialog == 0 && root.cloud-problem != "" : HorizontalLayout {
+                    Text { color: Theme.danger; text: root.cloud-problem; wrap: word-wrap; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                    if root.bound && !root.syncing && !root.calendar-state.auth && !root.reminder-state.auth : ActionButton { bare: true; label: "重试同步"; enabled: root.ready; activated => {root.refresh();} }
+                }
+                if root.dialog == 0 && root.error != "" : Text { color: Theme.danger; text: root.error; wrap: word-wrap; font-size: 13px; }
+                HorizontalLayout {
+                    spacing: 14px;
+                    if !root.tasks : MonthView {
+                        enabled: root.ready; horizontal-stretch: 1;
+                        cells: root.cells; revision: root.scroll-revision;
+                        fraction <=> root.week-fraction;
+                        scrolled(step) => { root.scroll-weeks(step); }
+                        pick(i) => { root.select-day(i); }
+                    }
+                    if root.tasks : TaskList {
+                        horizontal-stretch: 1;
+                        rows: root.rows; active: root.dialog == 11 ? root.active-row : -1;
+                        tab <=> root.task-tab; hide-done <=> root.hide-done;
+                        enabled: root.ready;
+                        switching: root.dialog == 11 && !root.busy;
+                        change => { root.search(); }
+                        open(i) => {root.open-entry(i);}
+                        toggle(i) => {root.toggle(i);}
+                    }
+                    if root.dialog == 11 : TaskDetail {
+                        width: min(365px,max(308px,root.width * 0.264));
+                        draft <=> root.draft; reduce-motion: root.reduce-motion; cloud: root.cloud-form; writable: !root.cloud-form || root.mutable-entry; repeating: root.repeating;
+                        existing-only: root.existing-only; entry-note: root.entry-note;
+                        urgent-state: root.urgent-state;
+                        error: root.error;
+                        close => {root.close-detail();}
+                        action(op) => {
+                            if root.cloud-form {root.preview(op);}
+                            else if op == "delete" {root.dialog = 2;}
+                            else {root.save();}
+                        }
+                    }
+                    if !root.tasks : Glass {
+                        width: min(315px,root.width * 0.234);
+                        background: Theme.detail;
+                        border-color: Theme.line;
+                        VerticalLayout {
+                            padding: 15px; spacing: 10px;
+                            HorizontalLayout {
+                                height: 32px;
+                                Label { text: root.query != "" ? "搜索结果" : root.day; font-size: 22px; color: Theme.deep; font-weight: 700; horizontal-stretch: 1; }
+                                Hint { text: root.query != "" ? root.rows.length + " 项" : root.weekday; }
+                            }
+                            Hint { text: root.agenda-summary; }
+                            Rectangle { height: 1px; background: Theme.divider; }
+                            Agenda { enabled: root.ready; rows: root.rows; searching: root.query != "";
+                                empty: root.query != "" ? "没有匹配的记录" : "这一天还没有安排";
+                                edit(i) => { root.open-entry(i); } toggle(i) => { root.toggle(i); }
+                            }
+                            ActionButton { enabled: root.ready; label: "＋  添加安排"; activated => { root.open-entry(-1); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.reveal > 0 || (root.dialog != 0 && root.dialog != 11 && !root.busy) : Rectangle {
+        y: 49px; height: root.height - self.y;
+        Image { width: parent.width; height: parent.height; source: root.frosted; image-fit: fill;
+            opacity: root.frosted.width > 0 ? min(1, root.reveal) : 0;
+        }
+        Rectangle { background: Theme.scrim.with-alpha((Theme.dark ? 0.52 : 0.22) * root.reveal); }
+        TouchArea { enabled: root.dialog != 0 && root.dialog != 11 && !root.busy; }
+        if root.dialog != 0 && root.dialog != 11 && !root.busy : Glass {
+            width: root.dialog >= 13 && root.dialog != 14 ? 604px : root.dialog == 10 ? 644px : root.dialog == 3 ? 492px : 544px; height: panel.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (root.height - self.height) / 2 - 49px + 14px * (1 - root.reveal);
+            opacity: min(1, 0.65 + 0.35 * root.reveal);
+            border-radius: Theme.popup; background: Theme.sheet;
+            drop-shadow-blur: 42px; drop-shadow-color: Theme.shadow; drop-shadow-offset-y: 14px;
+            panel := VerticalLayout {
+                padding: root.height < 710px ? 17px : 26px; spacing: root.height < 710px ? 9px : 13px;
+                if root.dialog != 5 : HorizontalLayout {
+                    height: 39px; spacing: 11px;
+                    Rectangle {
+                        width: 39px; border-radius: 14px; background: Theme.mint;
+                        Image { width: 23px; height: 23px; colorize: root.dialog >= 12 ? transparent : Theme.brand;
+                            source: root.dialog >= 12 ? @image-url("branch.svg") : root.dialog == 3 || root.dialog == 4 || root.dialog == 9 || root.dialog == 10 ? @image-url("cloud.svg") :
+                            root.draft.reminder ? @image-url("tasks.svg") : @image-url("calendar.svg"); }
+                    }
+                    Label {
+                        horizontal-stretch: 1; font-size: 23px; color: Theme.deep; font-weight: 700;
+                        text: root.dialog == 18 ? "保存提醒事项的更改？" : root.dialog == 17 ? "上次未核验的内容" : root.dialog == 12 ? "AI API 设置" : root.dialog == 13 ? "AI 日程规划" :
+                            root.dialog == 15 ? "确认所选安排" : root.dialog == 16 ? "写入结果" : root.dialog == 14 ? "确认保存到本机" : root.dialog == 1 && root.ai-editing ? "编辑规划建议" :
+                            root.dialog == 10 ? "同步耗时" : root.dialog == 9 ? "退出 iCloud？" : root.dialog == 8 ? "确认写入 iCloud" :
+                            root.dialog == 7 ? (root.draft.reminder ? "编辑提醒事项" : "编辑日程") :
+                            root.dialog == 6 ? (root.draft.reminder ? "iCloud 提醒事项" : "iCloud 日程") :
+                            root.dialog == 4 ? "双重认证" : root.dialog == 3 ? (root.bound ? "iCloud 账户" : "登录 iCloud") :
+                            root.dialog == 2 ? "删除这条记录？" :
+                            (root.editing ? "编辑" : "新建") + (root.draft.reminder ? "提醒事项" : "日程");
+                    }
+                    ActionButton { icon-only: true; bare: true; width: 36px; icon: @image-url("close.svg"); label: "关闭对话框";
+                        activated => {root.cancel();} }
+                }
+                if root.dialog == 12 : ApiSettings {
+                    endpoint <=> root.ai-endpoint; model <=> root.ai-model; secret <=> root.ai-key;
+                    configured: root.ai-configured; waiting: root.ai-waiting; failed: root.ai-failed;
+                    message: root.ai-message; action(op) => {root.ai-action(op);}
+                }
+                if root.dialog == 13 : Planner {
+                    compact: root.height < 720px;
+                    prompt <=> root.ai-prompt; suggestions: root.suggestions; service: root.ai-service;
+                    configured: root.ai-configured; waiting: root.ai-waiting || root.syncing; failed: root.ai-failed;
+                    message: root.syncing ? "正在刷新来源…" : root.ai-message; action(op) => {root.ai-action(op);}
+                    selected-count: root.ai-count; connected: root.bound;
+                    pick(index) => {root.ai-pick(index);}
+                    toggle(index) => {root.ai-toggle(index);}
+                }
+                if root.dialog == 15 || root.dialog == 16 : VerticalLayout {
+                    spacing: 12px;
+                    TextEdit { height: min(342px, root.height - 295px); read-only: true; text: root.preview-text; wrap: word-wrap; }
+                    Text { wrap: word-wrap; font-size: 13px; color: Theme.deep;
+                        text: root.dialog == 15 ? "确认后按顺序写入并核对。共享日历成员可见云端安排。部分成功时，已保存的记录会保留。"
+                            : "已成功和结果未知的记录不会重试。请先核对未知项，其他未写入项可返回建议后重新预览。"; }
+                    HorizontalLayout {
+                        height: 36px; spacing: 8px;
+                        Rectangle { horizontal-stretch: 1; }
+                        ActionButton { label: "返回建议"; activated => {root.cancel();} }
+                        if root.dialog == 15 : ActionButton { strong: true; label: "确认写入 " + root.ai-count + " 条"; activated => {root.ai-action("confirm");} }
+                        if root.dialog == 16 : ActionButton { strong: true; label: "完成"; activated => {root.ai-action("finish");} }
+                    }
+                }
+                if root.dialog == 1 && root.local-only && !root.editing : Hint { text: "后台任务期间打开的草稿仅保存到本机。"; }
+                if root.dialog == 1 || root.dialog == 7 : EditorBody {
+                    draft <=> root.draft; cloud-form <=> root.cloud-form; editing: root.editing; reduce-motion: root.reduce-motion;
+                    choices: root.save-choices(root.destinations, root.bound && !root.editing && !root.local-only);
+                    duration-label: root.duration-label(root.draft.start, root.draft.finish);
+                }
+                if root.dialog == 2 : Label { text: root.draft.title + "\n将从本机删除，无法撤销。"; height: 58px; }
+                if root.dialog == 10 : VerticalLayout {
+                    spacing: 10px;
+                    Hint { text: "最近一次请求 · 单位为毫秒 · 并发时 HTTP 累计耗时可能超过总计"; }
+                    stats := TextEdit {
+                        height: min(366px, root.height - 232px); read-only: true;
+                        text: root.sync-report; wrap: word-wrap;
+                    }
+                    Hint { text: "域名分组不代表实际网络路由。统计仅在本机保留，不含账号或记录内容。"; }
+                    HorizontalLayout {
+                        height: 36px; spacing: 10px;
+                        ActionButton { label: "返回账户"; activated => { root.dialog = 3; } }
+                        Rectangle { horizontal-stretch: 1; }
+                        ActionButton { label: "复制统计"; strong: true; activated => { stats.select-all(); stats.copy(); } }
+                    }
+                }
+                if root.dialog == 3 : AccountBody {
+                    bound: root.bound; identity: root.identity; region: root.region; syncing: root.syncing;
+                    calendar: root.calendar-state; reminder: root.reminder-state; credentials <=> root.credentials;
+                    account <=> root.account; china <=> root.china; app-password <=> root.app-password; password <=> root.password;
+                    sync-now => {root.refresh();}
+                }
+                if root.dialog == 4 : VerticalLayout {
+                    spacing: 12px;
+                    Text { text: root.delivery; wrap: word-wrap; color: Theme.deep; }
+                    Field { init => { self.focus(); } value <=> root.code; secret: true; hint: "六位验证码"; }
+                    if root.can-sms : ActionButton { label: "未收到通知？改用短信"; activated => { root.code = ""; root.request-sms(); } }
+                }
+                if root.dialog == 5 : AboutBody {
+                    version: root.version; theme-mode <=> root.theme-mode; interval <=> root.interval; reduced <=> root.reduce-motion;
+                    folder => {root.open-folder();} api => {root.ai-action("settings");} close => {root.save-preferences();}
+                }
+                if root.dialog == 6 : VerticalLayout {
+                    spacing: 12px;
+                    TextEdit { height: 104px; read-only: true; wrap: word-wrap; text: root.draft.title; }
+                    Label { text: root.draft.date + "    " + root.draft.start + "    " + root.draft.finish; }
+                    Hint { text: root.draft.source + (root.draft.reminder ? "    ·    优先级 " + (root.draft.priority == 0 ? "无" : root.draft.priority <= 4 ? "高" : root.draft.priority == 5 ? "中" : "低") : ""); }
+                    if root.repeating : Hint { text: root.draft.frequency == 6 ? root.draft.rule-summary :
+                        "每 " + root.draft.every + " " + ["","天","周","月","年","小时"][root.draft.frequency]; }
+                    if root.draft.notes != "" : TextEdit { height: 82px; read-only: true; wrap: word-wrap; text: root.draft.notes; }
+                    if root.entry-note != "" : Text { text: root.entry-note; color: Theme.muted; wrap: word-wrap; }
+                    if root.draft.reminder && root.mutable-entry && !root.repeating : UrgentActions {
+                        status: root.urgent-state;
+                        action(op) => { root.preview(op); }
+                    }
+                    if root.mutable-entry : HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton { label: "编辑"; activated => { root.dialog = 7; } }
+                        if root.draft.reminder && !root.repeating : ActionButton { label: root.draft.done ? "恢复未完成" : "标为完成"; activated => { root.preview(root.draft.done ? "reopen" : "complete"); } }
+                        if !root.repeating && !root.existing-only : ActionButton { label: "删除…"; danger: true; activated => { root.preview("delete"); } }
+                    }
+                }
+                if (root.dialog == 8 || root.dialog == 14) && root.ai-editing : Text {
+                    text: root.ai-review; color: Theme.deep; wrap: word-wrap;
+                }
+                if root.dialog == 18 : VerticalLayout {
+                    spacing: 18px;
+                    Text { text: root.cloud-form ? "预览并确认后才会写入 iCloud。取消可返回继续编辑。" : "放弃后将丢失这次修改。取消可返回继续编辑。"; color: Theme.ink; wrap: word-wrap; }
+                    HorizontalLayout {
+                        height: 36px; spacing: 10px;
+                        ActionButton { label: "放弃更改"; danger: true; bare: true; activated => { root.leave-detail(false); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        ActionButton { label: "取消"; activated => { root.cancel(); } }
+                        ActionButton { label: root.cloud-form ? "预览写入" : "保存并继续"; strong: true; activated => { root.leave-detail(true); } }
+                    }
+                }
+                if root.dialog == 17 : VerticalLayout {
+                    spacing: 12px;
+                    TextEdit { height: 220px; read-only: true; text: root.failed-preview; wrap: word-wrap; }
+                    Hint { text: "仅供核对和复制。请先刷新并核对远端，再决定是否重新编辑。"; }
+                    ActionButton { label: "返回工作区"; activated => {root.cancel();} }
+                }
+                if root.dialog == 14 : TextEdit { height: 206px; read-only: true; text: root.preview-text; wrap: word-wrap; }
+                if root.dialog == 8 : VerticalLayout {
+                    spacing: 10px;
+                    TextEdit { height: root.draft.reminder ? 262px : 190px; read-only: true; wrap: word-wrap; text: root.preview-text; }
+                    Hint { text: "更改会同步到其他设备，共享日历的成员也可能看到。"; }
+                }
+                if root.dialog == 9 : Text { text: "清除本机保存的 iCloud 登录信息和缓存并移除当前窗口的云端数据。iCloud 上的内容和本机记录都会保留。"; color: Theme.ink; wrap: word-wrap; }
+                if root.error != "" && root.dialog != 10 && root.dialog != 18 : Text { text: root.error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+                if root.dialog != 10 && root.dialog != 5 && root.dialog != 12 && root.dialog != 13 && root.dialog < 15 : HorizontalLayout {
+                    spacing: 9px; height: 36px;
+                    if root.dialog == 3 && !root.credentials && root.sync-report != "" : ActionButton { label: "同步耗时"; bare: true; activated => { root.dialog = 10; } }
+                    if root.editing && root.dialog == 1 : ActionButton { label: "删除…"; bare: true; danger: true; activated => { root.dialog = 2; } }
+                    if root.dialog == 3 && (root.bound || root.storage-issue) : ActionButton { enabled: !root.syncing; label: "退出登录"; danger: true; bare: true; activated => { root.clear-credentials(); root.dialog = 9; } }
+                    Rectangle { horizontal-stretch: 1; }
+                    ActionButton { strong: root.dialog == 3 && root.bound && !root.credentials; label: root.ai-editing ? (root.dialog == 1 ? "返回建议" : "返回修改") : root.dialog == 6 ? "关闭" : root.dialog == 3 && root.bound && !root.credentials ? "完成" : "取消";
+                        activated => { if root.dialog == 2 { root.dialog = root.tasks && root.draft.reminder ? 11 : 1; } else { root.cancel(); } } }
+                    if root.dialog == 14 : ActionButton { label: "确认保存到本机"; strong: true; activated => {root.save();} }
+                    if root.dialog == 1 && root.ai-editing : ActionButton { label: "应用修改"; activated => {root.ai-action("apply");} }
+                    if root.dialog == 1 : ActionButton { label: root.ai-editing ? "预览建议" : root.cloud-form ? "保存到 iCloud" : "保存到本机"; strong: true;
+                        enabled: root.cloud-form ? root.destinations.length > root.draft.list && (!root.draft.reminder || !root.draft.done) : !root.draft.reminder || root.draft.frequency == 0;
+                        activated => { if root.ai-editing {root.ai-action("preview");} else if root.cloud-form {root.preview("create");} else {root.save();} } }
+                    if root.dialog == 2 : ActionButton { label: "确认删除"; danger: true; activated => { root.remove(); } }
+                    if root.dialog == 3 && (!root.bound || root.credentials) : ActionButton { enabled: !root.syncing; label: root.bound ? "更新连接" : "登录"; strong: true;
+                        activated => { root.connect(root.bound ? root.identity : root.account, root.bound ? root.region : root.china,root.app-password,root.password); } }
+                    if root.dialog == 4 : ActionButton { label: "验证"; strong: true; activated => { root.verify(root.code); root.code = ""; } }
+                    if root.dialog == 7 : ActionButton { label: "预览写入"; strong: true; activated => { root.preview("edit"); } }
+                    if root.dialog == 8 : ActionButton { enabled: !root.syncing; label: root.syncing ? "等待同步…" : "确认写入 iCloud"; strong: true; activated => { root.submit(); } }
+                    if root.dialog == 9 : ActionButton { enabled: !root.syncing; label: root.syncing ? "等待同步…" : "退出并清除"; danger: true; activated => { root.logout(); } }
+                }
+            }
+        }
+    }
+    if root.close-deferred && root.writing : Text {
+        x: root.width - 476px; y: 4px; width: 334px; height: 36px;
+        vertical-alignment: center; horizontal-alignment: right;
+        text: "操作尚未结束，请待核验完成后再关闭"; color: Theme.deep; font-size: 13px;
+    }
+    WindowControls {
+        x: root.width - 128px; y: 3px; maximized: root.maximized;
+        minimize => { root.minimized = true; } toggle-max => { root.maximized = !root.maximized; }
+        request-close => { if root.writing { root.close-deferred = true; } else { root.close(); } }
+    }
+}

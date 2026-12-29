@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" preserveAspectRatio="none">
+<defs>
+<radialGradient id="leaf"><stop stop-color="#80c6ae"/><stop offset="1" stop-color="#c4e9d8" stop-opacity="0"/></radialGradient>
+<radialGradient id="sky"><stop stop-color="#9ecde3"/><stop offset="1" stop-color="#e5f0f9" stop-opacity="0"/></radialGradient>
+<radialGradient id="pear"><stop stop-color="#f9d7a0"/><stop offset="1" stop-color="#ffedcc" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1280" height="820" fill="#e9f3ef"/>
+<ellipse cx="110" cy="100" rx="610" ry="560" fill="url(#leaf)"/>
+<ellipse cx="1100" cy="72" rx="580" ry="495" fill="url(#sky)"/>
+<ellipse cx="206" cy="820" rx="470" ry="450" fill="url(#pear)"/>
+<ellipse cx="1200" cy="812" rx="540" ry="510" fill="url(#leaf)"/>
+</svg>

@@ -1,0 +1,176 @@
+import { ComboBox, Switch, TextEdit } from "std-widgets.slint";
+import { RepeatPicker } from "repeat.slint";
+import { Draft } from "models.slint";
+import { Theme } from "theme.slint";
+import { ActionButton, Field, Segment } from "glass.slint";
+import { Label, Hint } from "views.slint";
+
+component Caption inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> label;
+    width: 91px;
+    spacing: 9px;
+    Rectangle {
+        width: 21px;
+        Image { width: 20px; height: 20px; source: root.icon; colorize: Theme.deep; }
+    }
+    Label { text: root.label; color: Theme.ink; horizontal-stretch: 1; }
+}
+
+export component EditorBody inherits VerticalLayout {
+    in-out property <Draft> draft;
+    in-out property <bool> cloud-form;
+    in property <bool> editing;
+    in property <bool> reduce-motion;
+    in property <[string]> choices;
+    in property <string> duration-label;
+
+    // The editor combines the three local lists and the current service's
+    // targets. Draft.list remains relative to its source on both paths.
+    private property <int> local-count: 3;
+    private property <int> selection;
+    private property <bool> remote-edit: root.cloud-form && root.editing;
+    private property <bool> cloud-task: root.cloud-form && root.draft.reminder;
+    private property <bool> all-day;
+    private property <string> timed-start: "09:00";
+    private property <string> timed-finish: "10:00";
+    private property <string> due;
+
+    init => {
+        root.selection = root.draft.list + (root.cloud-form ? root.local-count : 0);
+        root.all-day = root.draft.reminder || (root.draft.start == "" && root.draft.finish == "");
+    }
+
+    // A due time and a timed event have distinct meanings. Retain both
+    // values while switching type, without passing hidden times to a save.
+    function restore-event-time() {
+        root.draft.start = root.all-day ? "" : root.timed-start;
+        root.draft.finish = root.all-day ? "" : root.timed-finish;
+    }
+    function remember-event-time() {
+        if root.draft.start != "" || root.draft.finish != "" {
+            root.timed-start = root.draft.start;
+            root.timed-finish = root.draft.finish;
+        }
+    }
+    function choose-kind(reminder: bool) {
+        if root.draft.reminder != reminder {
+            if reminder {
+                root.remember-event-time();
+                root.draft.start = root.due;
+                root.draft.finish = "";
+            } else {
+                root.due = root.draft.start;
+                root.restore-event-time();
+            }
+            root.draft.reminder = reminder;
+            if root.cloud-form {
+                root.draft.list = 0;
+                root.selection = root.local-count;
+            }
+        }
+    }
+
+    spacing: 11px;
+    if !root.editing : Segment {
+        left: "日程"; right: "提醒事项"; second: root.draft.reminder;
+        reduce-motion: root.reduce-motion;
+        select(value) => { root.choose-kind(value); }
+    }
+    Field {
+        large: true; init => { self.focus(); }
+        value <=> root.draft.title; hint: root.draft.reminder ? "要提醒你什么？" : "日程标题";
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        height: 36px; spacing: 9px;
+        Caption {
+            icon: root.cloud-form ? @image-url("cloud.svg") : @image-url("layers.svg");
+            label: root.editing ? (root.draft.reminder ? "清单" : "日历") : "保存到";
+        }
+        if root.remote-edit : Label {
+            horizontal-stretch: 1; text: "iCloud · " + root.draft.source;
+        }
+        if !root.remote-edit : ComboBox {
+            accessible-label: "保存到";
+            model: root.choices;
+            current-index <=> root.selection;
+            selected(value) => {
+                if self.current-index >= 0 {
+                    root.cloud-form = self.current-index >= root.local-count;
+                    root.draft.list = self.current-index - (root.cloud-form ? root.local-count : 0);
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        height: 39px; spacing: 9px;
+        Caption { icon: @image-url("calendar.svg"); label: root.draft.reminder ? "到期日" : "日期"; }
+        Field { horizontal-stretch: 1; hint: "YYYY-MM-DD"; value <=> root.draft.date; }
+        if root.draft.reminder : Hint { width: 100px; text: "可留空"; horizontal-alignment: center; }
+        if !root.draft.reminder : Switch {
+            width: 100px; text: "全天"; enabled: !root.remote-edit; checked <=> root.all-day;
+            toggled => {
+                if self.checked { root.remember-event-time(); }
+                root.restore-event-time();
+            }
+        }
+    }
+    if root.draft.reminder || !root.all-day : HorizontalLayout {
+        height: 39px; spacing: 9px;
+        Caption { icon: @image-url("clock.svg"); label: "时间"; }
+        Field {
+            horizontal-stretch: 1;
+            hint: root.draft.reminder ? "到期  HH:MM" : "开始  HH:MM";
+            value <=> root.draft.start;
+        }
+        if !root.draft.reminder : Label {
+            width: 18px; text: "→"; color: Theme.deep; horizontal-alignment: center;
+        }
+        if !root.draft.reminder : Field {
+            horizontal-stretch: 1; hint: "结束  HH:MM"; value <=> root.draft.finish;
+        }
+        Hint {
+            width: 100px; horizontal-alignment: center;
+            text: root.draft.reminder ? "可留空" : root.duration-label;
+        }
+    }
+    if root.draft.reminder : HorizontalLayout {
+        height: 36px; spacing: 9px;
+        Caption { icon: @image-url("flag.svg"); label: "优先级"; }
+        for value[i] in [0,1,5,9] : ActionButton {
+            horizontal-stretch: 1;
+            label: ["无","高","中","低"][i]; strong: root.draft.priority == value;
+            activated => { root.draft.priority = value; }
+        }
+    }
+    if root.draft.reminder && (root.cloud-form || root.draft.frequency != 0) : HorizontalLayout {
+        height: 39px; spacing: 9px;
+        Caption { icon: @image-url("refresh.svg"); label: "重复"; }
+        RepeatPicker { draft <=> root.draft; writable: true; }
+    }
+    if root.draft.reminder && !root.cloud-form && root.draft.frequency != 0 : Hint {
+        text: "本机提醒不支持重复，请选择不重复或改存 iCloud。";
+    }
+    HorizontalLayout {
+        height: 72px; spacing: 9px;
+        Caption { icon: @image-url("note.svg"); label: "备注"; }
+        TextEdit {
+            accessible-label: "备注"; placeholder-text: "添加备注";
+            text <=> root.draft.notes; wrap: word-wrap;
+        }
+    }
+    if root.draft.reminder && (!root.cloud-form || (!root.editing && root.draft.done)) : HorizontalLayout {
+        height: 24px; spacing: 9px;
+        Rectangle { width: 91px; }
+        Switch { text: "已完成"; checked <=> root.draft.done; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.cloud-form : Hint {
+        height: 20px;
+        text: root.cloud-task && !root.editing && root.draft.done ?
+            "新建 iCloud 提醒请取消已完成，或改存本机。" :
+            root.remote-edit && !root.draft.reminder ? "使用本机时区。现有 iCloud 日程不能切换全天与定时。" :
+            "使用本机时区。提交前将显示写入预览。";
+    }
+}

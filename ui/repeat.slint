@@ -1,0 +1,28 @@
+import { ComboBox } from "std-widgets.slint";
+import { Field } from "glass.slint";
+import { Label, Hint } from "views.slint";
+import { Draft } from "models.slint";
+
+// UI indices map to no rule, the five PyiCloud frequencies, and display-only.
+export component RepeatPicker inherits HorizontalLayout {
+    in-out property <Draft> draft;
+    in property <bool> writable;
+    height: 39px; spacing: 6px;
+    if root.writable && root.draft.frequency > 0 : Label { text: "每"; width: 15px; }
+    if root.writable && root.draft.frequency > 0 : Field {
+        hint: "间隔"; width: 59px; value <=> root.draft.every;
+    }
+    if root.writable : ComboBox {
+        accessible-label: "重复频率"; min-width: 94px; horizontal-stretch: 1;
+        model: root.draft.frequency == 0 ? ["不重复","每天","每周","每月","每年","每小时"] : ["不重复","天","周","月","年","小时"];
+        current-index <=> root.draft.frequency;
+        selected(value) => { if self.current-index == 0 {root.draft.every = "1";} }
+    }
+    if !root.writable : Hint {
+        horizontal-stretch: 1;
+        text: root.draft.frequency == 6 ? root.draft.rule-summary :
+              root.draft.frequency == 0 ? "不重复" :
+              "每 " + root.draft.every + " " + ["","天","周","月","年","小时"][root.draft.frequency];
+        wrap: word-wrap;
+    }
+}
